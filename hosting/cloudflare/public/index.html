@@ -238,6 +238,7 @@ h2.tgrp{display:flex;align-items:center;gap:10px;text-transform:none;letter-spac
       <input type="range" id="wrIn" min="150" max="600" step="50">
       <div class="hint">When wandering, how far away a stop can be and still play, announced with its distance and direction.</div>
     </div>
+    <div class="field toggle"><span>Wander: include stops I've already heard<br><span class="hint" style="display:block;margin-top:2px">Off: wandering only plays what's new to you. On: it plays whatever is nearest, heard before or not, but nothing twice in one wander.</span></span><input type="checkbox" id="wReplayIn"></div>
     <div class="field">
       <label for="sizeIn">Transcript text size <span class="val" id="sizeVal"></span></label>
       <input type="range" id="sizeIn" min="14" max="24" step="1">
@@ -269,8 +270,8 @@ const S={
   track:null, chunks:[], ci:0, playing:false, token:0, chunkStart:0,
   walk:null, triggered:{}, queue:null, pos:null, watchId:null, wake:null,
   voices:[], map:null, mapLayers:null, audio:null, lastKeepAlive:0,
-  settings:{rate:1, voiceURI:"", radius:50, size:17, autoNext:false, deeper:"offer", wanderRange:300},
-  meander:false, wSkip:{}, wIdle:false, cue:null,
+  settings:{rate:1, voiceURI:"", radius:50, size:17, autoNext:false, deeper:"offer", wanderRange:300, wanderReplay:false},
+  meander:false, wSkip:{}, wHeard:{}, wIdle:false, cue:null,
   played:{}, resume:{}, openDeep:{}, list:null, lens:null
 };
 /* "Go deeper" chapter topics. build.py has the same ids (LENSES) and checks content/deeper/ against them. */
@@ -365,7 +366,7 @@ function onGeofenceEnter(ev){
   const tourId=m[1],i=+m[2],t=S.byId[tourId];if(!t||!t.stops[i])return;
   if(S.meander&&!ev.tapped){
     // Wandering in the iOS app: a geofence may be the only sign of arrival while the phone is locked.
-    if(S.played[key(tourId,i)]||S.playing||S.cue||!S.wIdle)return;
+    if(wHeard(key(tourId,i))||S.playing||S.cue||!S.wIdle)return;
     if(S.pos&&S.pos.at&&Date.now()-S.pos.at<15000&&S.pos.acc<=50)return;
     playWander({tourId,idx:i,s:t.stops[i],d:0,d0:0});return;
   }
@@ -425,20 +426,22 @@ function trackHeading(p){
   if(!S.hPos||Date.now()-S.hPos.at>120000){S.hPos=p;S.heading=null;return;}
   if(dist(S.hPos,p)>=25){S.heading=bearingDeg(S.hPos,p);S.hPos=p;}
 }
+// Already heard, for wander mode: ever (default), or only during this wander when "Include stops I've heard" is on.
+function wHeard(k){return S.wSkip[k]||(S.settings.wanderReplay?S.wHeard[k]:S.played[k]);}
 // Candidates, best first: new stops in range, then (if nothing new) unheard chapters at stops in range.
 function wanderCandidates(){
   if(!S.pos)return[];const R=S.settings.wanderRange,here=hereRadius(),out=[];
   for(const o of allStops()){const d=dist(S.pos,o.s);if(d>R)continue;const k=key(o.tourId,o.idx);
     let sc=d;if(d>here&&S.heading!=null){const df=angDiff(bearingDeg(S.pos,o.s),S.heading);sc*=df<60?0.75:df>120?1.3:1;}
-    if(!S.played[k]&&!S.wSkip[k])out.push({tourId:o.tourId,idx:o.idx,s:o.s,d,sc,d0:0});
-    else if(deeperOn()){const chs=chaptersOf(o.tourId,o.idx);const n=chs.findIndex((c,j)=>!S.played[key(o.tourId,o.idx,j+1)]&&!S.wSkip[key(o.tourId,o.idx,j+1)]);
+    if(!wHeard(k))out.push({tourId:o.tourId,idx:o.idx,s:o.s,d,sc,d0:0});
+    else if(deeperOn()){const chs=chaptersOf(o.tourId,o.idx);const n=chs.findIndex((c,j)=>!wHeard(key(o.tourId,o.idx,j+1)));
       if(n>=0)out.push({tourId:o.tourId,idx:o.idx,s:o.s,d,sc:sc+1e6,d0:n+1});}}
   return out.sort((a,b)=>a.sc-b.sc);
 }
-function nearestNew(){if(!S.pos)return null;let b=null;for(const o of allStops()){if(S.played[key(o.tourId,o.idx)])continue;const d=dist(S.pos,o.s);if(!b||d<b.d)b={...o,d};}return b;}
+function nearestNew(){if(!S.pos)return null;let b=null;for(const o of allStops()){if(wHeard(key(o.tourId,o.idx)))continue;const d=dist(S.pos,o.s);if(!b||d<b.d)b={...o,d};}return b;}
 function startWander(){
   if(S.walk)stopWalk();
-  S.meander=true;S.wSkip={};S.wIdle=!S.playing;S.queue=null;S.list=null;S.wNoneToast=0;
+  S.meander=true;S.wSkip={};S.wHeard={};S.wIdle=!S.playing;S.queue=null;S.list=null;S.wNoneToast=0;
   unlockAudio();unlockMedia();startWatch();lockScreen();
   if(NATIVE)nativeWanderFences(true);
   toast("Wandering. Whenever nothing is playing, you'll hear the nearest stop you haven't heard yet, from any tour.");
@@ -483,8 +486,8 @@ function playCue(parts,then){
 function wanderAfter(tr){
   const chs=tr.idx>=0?chaptersOf(tr.tourId,tr.idx):[];
   const nd=(tr.d||0)+1;
-  const atNew=S.pos&&allStops().some(o=>!S.played[key(o.tourId,o.idx)]&&!S.wSkip[key(o.tourId,o.idx)]&&dist(S.pos,o.s)<=hereRadius());
-  if(chs[nd-1]&&!S.played[key(tr.tourId,tr.idx,nd)]&&!atNew&&(S.settings.deeper==="auto"||tr.d&&deeperOn())){setTimeout(()=>playTrack(tr.tourId,tr.idx,true,nd),1000);return;}
+  const atNew=S.pos&&allStops().some(o=>!wHeard(key(o.tourId,o.idx))&&dist(S.pos,o.s)<=hereRadius());
+  if(chs[nd-1]&&!wHeard(key(tr.tourId,tr.idx,nd))&&!atNew&&(S.settings.deeper==="auto"||tr.d&&deeperOn())){setTimeout(()=>playTrack(tr.tourId,tr.idx,true,nd),1000);return;}
   S.wIdle=true;let wait=1500;
   if(!tr.d&&chs.length&&S.settings.deeper==="offer"){wait=7000;toast(`Go deeper here: ${chs.length} chapter${chs.length>1?"s":""}, ${chaptersMin(tr.tourId,tr.idx)} min. Otherwise the next stop plays in a moment.`,"Go deeper",()=>{S.wIdle=false;playTrack(tr.tourId,tr.idx,true,1);});}
   S.wWait=Date.now()+wait;setTimeout(wanderNext,wait+50);updateWanderBox();
@@ -494,7 +497,7 @@ function wanderSkip(){const T=S.track;if(T)S.wSkip[key(T.tourId,T.idx,T.d)]=1;S.
 // In the iOS app: geofences on the 20 nearest new stops, refreshed as you go, so arrivals still register with the phone locked.
 function nativeWanderFences(force){
   if(!Geofence||!S.pos)return;if(!force&&S.wFenceAt&&dist(S.wFenceAt,S.pos)<300)return;S.wFenceAt={...S.pos};
-  const list=allStops().filter(o=>!S.played[key(o.tourId,o.idx)]).map(o=>({o,d:dist(S.pos,o.s)})).sort((a,b)=>a.d-b.d).slice(0,20);
+  const list=allStops().filter(o=>!wHeard(key(o.tourId,o.idx))).map(o=>({o,d:dist(S.pos,o.s)})).sort((a,b)=>a.d-b.d).slice(0,20);
   (force?Geofence.requestPermission():Promise.resolve()).catch(()=>{}).then(()=>Geofence.setStops({stops:list.map(({o})=>({id:key(o.tourId,o.idx),lat:o.s.lat,lng:o.s.lng,radius:Math.max(100,S.settings.radius),title:o.s.title}))})).catch(()=>{});
 }
 function wanderBoxHTML(){
@@ -605,7 +608,7 @@ function speakChunk(){
 }
 function advance(){S.ci++;S.resume[key(S.track.tourId,S.track.idx,S.track.d)]=S.ci;save();speakChunk();updateProgress();}
 function trackEnded(){
-  const tr=S.track;const k=key(tr.tourId,tr.idx,tr.d);S.played[k]=1;delete S.resume[k];save();
+  const tr=S.track;const k=key(tr.tourId,tr.idx,tr.d);S.played[k]=1;if(S.meander)S.wHeard[k]=1;delete S.resume[k];save();
   S.playing=false;S.token++;updatePlayer();refreshPlayedMarks();
   if(S.meander){wanderAfter(tr);return;}
   // Arriving at a stop (walking mode) wins over anything else, including the rest of a stop's chapters.
@@ -857,7 +860,7 @@ function syncSettingsUI(){
   $("radIn").value=S.settings.radius;$("radVal").textContent=S.settings.radius+" m ("+Math.round(S.settings.radius*3.28)+" ft)";
   $("wrIn").value=S.settings.wanderRange;$("wrVal").textContent=S.settings.wanderRange+" m ("+fmtDist(S.settings.wanderRange)+")";
   $("sizeIn").value=S.settings.size;$("sizeVal").textContent=S.settings.size+"px";
-  $("autoNextIn").checked=!!S.settings.autoNext;$("deepSel").value=S.settings.deeper||"offer";
+  $("autoNextIn").checked=!!S.settings.autoNext;$("wReplayIn").checked=!!S.settings.wanderReplay;$("deepSel").value=S.settings.deeper||"offer";
   $("recRow").classList.toggle("hidden",!S.audioMan);$("recIn").checked=S.settings.recorded!==false;
   if(S.audioMan){const n=Object.keys(S.audioMan.tracks).length;$("recInfo").textContent=`${n} recorded tracks (${String(S.audioMan.voice||"").replace(/^\w+:/,"")}). Off = use the phone voice below. Recorded audio keeps playing with the screen locked.`;}document.documentElement.style.setProperty("--text-size",S.settings.size+"px");
 }
@@ -870,6 +873,7 @@ $("rateIn").onchange=()=>{AEL.playbackRate=S.settings.rate;if(S.playing&&S.mode!
 $("radIn").oninput=e=>{S.settings.radius=+e.target.value;save();syncSettingsUI();};
 $("wrIn").oninput=e=>{S.settings.wanderRange=+e.target.value;save();syncSettingsUI();};
 $("sizeIn").oninput=e=>{S.settings.size=+e.target.value;save();syncSettingsUI();};
+$("wReplayIn").onchange=e=>{S.settings.wanderReplay=e.target.checked;save();if(S.view==="home")updateWanderBox();};
 $("autoNextIn").onchange=e=>{S.settings.autoNext=e.target.checked;save();};
 $("deepSel").onchange=e=>{S.settings.deeper=e.target.value;save();};
 $("recIn").onchange=e=>{S.settings.recorded=e.target.checked;save();if(S.track){const t=S.track;const was=S.playing;playTrack(t.tourId,t.idx,was,t.d,S.list);}};

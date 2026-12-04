@@ -56,7 +56,7 @@ Paragraphs.
 
 ## Wander mode
 
-The home screen's "Wander (GPS)" button plays, whenever nothing is playing, the nearest stop the listener hasn't heard from any tour (stops ahead of their direction of travel count as closer), within the "Wander range" setting. Before each one it plays a cue: "About three hundred feet to the northeast." then the stop's title. With no new stop in range it plays unheard Go deeper chapters at stops in range ("More about <stop>."). The cue clips are ordinary tracks in `voices/tracks.json`, made by `build.py`: `cue:<ft>:<dir>` (13 distances x 8 directions, `CUE_FEET` must match `CUE_FT` in index.html), `name:<tour>:<i>` and `more:<tour>:<i>`. Renaming a stop makes its name and more clips stale. Without a recorded clip the app speaks the cue with the phone voice.
+The home screen's "Wander (GPS)" button plays, whenever nothing is playing, the nearest stop the listener hasn't heard from any tour (stops ahead of their direction of travel count as closer), within the "Wander range" setting. With "Wander: include stops I've already heard" on, it ignores past listening and only avoids repeats within the current wander. Before each one it plays a cue: "About three hundred feet to the northeast." then the stop's title. With no new stop in range it plays unheard Go deeper chapters at stops in range ("More about <stop>."). The cue clips are ordinary tracks in `voices/tracks.json`, made by `build.py`: `cue:<ft>:<dir>` (13 distances x 8 directions, `CUE_FEET` must match `CUE_FT` in index.html), `name:<tour>:<i>` and `more:<tour>:<i>`. Renaming a stop makes its name and more clips stale. Without a recorded clip the app speaks the cue with the phone voice.
 
 ## Rules
 
