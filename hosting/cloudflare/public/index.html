@@ -107,6 +107,8 @@ h2.area{font-size:13px;text-transform:uppercase;letter-spacing:1.5px;color:var(-
 .chip:active{background:var(--card2)}
 .hint2{color:var(--muted);font-size:13px;line-height:1.4;margin:10px 2px 0}
 h2.tgrp{display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:15px;color:var(--fg)}
+.wander{margin:12px 0 4px}
+.wander .btn{width:100%}
 .npdeep{margin:28px 0 10px;padding-top:16px;border-top:1px solid var(--line)}
 .npdeep .npdh{font-size:13px;text-transform:uppercase;letter-spacing:1.2px;color:var(--accent);font-weight:700;margin-bottom:6px}
 .nplens{font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:var(--accent);font-weight:700;margin:0 0 12px}
@@ -229,8 +231,14 @@ h2.tgrp{display:flex;align-items:center;gap:10px;text-transform:none;letter-spac
     <div class="field">
       <label for="radIn">GPS trigger distance <span class="val" id="radVal"></span></label>
       <input type="range" id="radIn" min="20" max="120" step="5">
-      <div class="hint">How close you need to be for a stop to start on its own. Raise it if stops trigger late in the canyons of Midtown and FiDi, where GPS drifts.</div>
+      <div class="hint">How close you need to be for a stop to start on its own. Raise it if stops trigger late among the Loop's towers, where GPS drifts.</div>
     </div>
+    <div class="field">
+      <label for="wrIn">Wander range <span class="val" id="wrVal"></span></label>
+      <input type="range" id="wrIn" min="150" max="600" step="50">
+      <div class="hint">When wandering, how far away a stop can be and still play, announced with its distance and direction.</div>
+    </div>
+    <div class="field toggle"><span>Wander: include stops I've already heard<br><span class="hint" style="display:block;margin-top:2px">Off: wandering only plays what's new to you. On: it plays whatever is nearest, heard before or not, but nothing twice in one wander.</span></span><input type="checkbox" id="wReplayIn"></div>
     <div class="field">
       <label for="sizeIn">Transcript text size <span class="val" id="sizeVal"></span></label>
       <input type="range" id="sizeIn" min="14" max="24" step="1">
@@ -262,7 +270,8 @@ const S={
   track:null, chunks:[], ci:0, playing:false, token:0, chunkStart:0,
   walk:null, triggered:{}, queue:null, pos:null, watchId:null, wake:null,
   voices:[], map:null, mapLayers:null, audio:null, lastKeepAlive:0,
-  settings:{rate:1, voiceURI:"", radius:50, size:17, autoNext:false, deeper:"offer"},
+  settings:{rate:1, voiceURI:"", radius:50, size:17, autoNext:false, deeper:"offer", wanderRange:300, wanderReplay:false},
+  meander:false, wSkip:{}, wHeard:{}, wIdle:false, cue:null,
   played:{}, resume:{}, openDeep:{}, list:null, lens:null
 };
 /* "Go deeper" chapter topics. build.py has the same ids (LENSES) and checks content/deeper/ against them. */
@@ -307,13 +316,13 @@ const SPEAK_FIX=[
   [/\bMonadnock\b/g,"Muh-nad-nock"],[/\bMiró/g,"Mee-roh"],[/\bPotawatomi\b/g,"Pot-uh-wot-uh-mee"],
   [/\bCermak\b/g,"Sir-mack"],[/\bPaderewski\b/g,"Pad-eh-ref-skee"],[/\bGehry\b/g,"Gary"],[/\bSeurat\b/g,"Sur-rah"],
   [/\bGrande Jatte\b/g,"Grahnd Zhaht"],[/\bBueller\b/g,"Byoo-ler"],[/\bVolodymyr\b/g,"Vo-lo-dih-meer"],
-  [/\bRusyn\b/g,"Roo-sin"],[/\bJiménez\b/g,"Hee-meh-nez"],[/\bAlbizu\b/g,"Al-bee-soo"],[/\bjibarito/g,"hee-bah-ree-toe"],
+  [/\bRusyn(?=s?\b)/g,"Roo-sin"],[/\bJiménez\b/g,"Hee-meh-nez"],[/\bAlbizu\b/g,"Al-bee-soo"],[/\bjibarito/g,"hee-bah-ree-toe"],
   [/\bStefanovic\b/g,"Steh-fah-no-vich"],[/\bGiancana\b/g,"Jan-kah-na"],[/\bNetsch\b/g,"Netch"],
   [/\bJuárez\b/g,"Hwah-rez"],[/Plzeň/g,"Pull-zen"],[/\bMasaryk\b/g,"Mah-sah-rick"],
   [/\bMinnekirken\b/g,"Minneh-keer-ken"],[/\bJackowo\b/g,"Yats-koh-vo"],[/\bDuSable\b/g,"Doo-Sah-bul"],
   [/\bLoeb\b/g,"Lobe"],[/\bMamah\b/g,"May-mah"],[/\bTaliesin\b/g,"Tally-essin"],[/\bGoethe Street\b/g,"Go-thee Street"],
   [/\bDes Plaines\b/g,"Dess Plains"],[/\bPaulina\b/g,"Paw-lie-na"],[/\bBoricua\b/g,"Bo-ree-kwa"],
-  [/\bBorikén/g,"Bo-ree-ken"]
+  [/\bBorikén/g,"Bo-ree-ken"],[/\bpysanky\b/g,"pih-sahn-kih"],[/\bpysanka\b/g,"pih-sahn-kah"],[/\bKnute\b/g,"Noot"],[/\bRockne\b/g,"Rock-nee"],[/\bSkandinaven\b/g,"Skahn-dee-nah-ven"],[/\bMi Tocaya\b/g,"Mee Toh-kai-yah"],[/\bantojos\b/g,"ahn-toh-hohs"],[/\bDávila\b/g,"Dah-vee-lah"],[/\bSpies\b/g,"Speez"],[/\bNeebe\b/g,"Nee-bee"],[/\bMacSwiney\b/g,"Mac-Swee-nee"],[/\bPeloponnese\b/g,"Pel-o-po-neez"],[/\bApostolou\b/g,"Ah-po-stoh-loo"],[/\bBrach\b/g,"Brock"],[/\bSchnering\b/g,"Shner-ing"],[/\bWeinert\b/g,"Wine-ert"],[/\bGelert\b/g,"Geh-lert"],[/\bDamen\b/g,"Dam-en"],[/\bBochco\b/g,"Botch-ko"],[/\bEsterhaus\b/g,"Ester-house"],[/\bCanzoneri\b/g,"Kan-zo-nair-ee"],[/\bBuscher\b/g,"Boo-sher"],[/\bToussaint\b/g,"Too-sahn"],[/\bMenard\b/g,"Meh-nard"],[/\bPasquale\b/g,"Pahs-kwah-lee"],[/\bgiardiniera\b/g,"jar-dih-nair-ah"],[/\bGautreaux\b/g,"Go-troh"],[/\bAndrzej\b/g,"Ahn-jay"],[/\bDajnowski\b/g,"Dye-noff-skee"],[/\bStroger\b/g,"Stroh-gur"],[/\bReichel\b/g,"Rye-kel"],[/\bKraig\b/g,"Craig"],[/\bchampurrado\b/g,"cham-poo-rah-doh"],[/\bZdrůbek\b/g,"Zdroo-bek"],[/\bGeringer\b/g,"Geh-ring-er"],[/\bGarrigue\b/g,"Gah-reeg"],[/\bTomáš/g,"Toh-mahsh"],[/\bNárod\b/g,"Nah-rod"],[/\bVojtěch\b/g,"Voy-tyekh"],[/\bBolesław\b/g,"Bo-leh-swahf"],[/\bGniezno\b/g,"Gnyez-no"],[/\bHouby\b/g,"Hoe-bee"],[/\bPietà/g,"Pee-ay-tah"],[/\bRamírez\b/g,"Rah-mee-res"],[/\bVázquez\b/g,"Vahs-kes"],[/\bFroebel\b/g,"Fro-bel"],[/\bChuy\b/g,"Choo-ee"],[/\bJesús\b/g,"Heh-soos"],[/\bMaiotis\b/g,"My-oh-tis"],[/\bOaxaca\b/g,"Wah-hah-kah"],[/\bCiudad\b/g,"See-oo-dahd"],[/\bPuebla\b/g,"Pweb-lah"],[/\bVasconcelos\b/g,"Vahs-kon-seh-lohs"],[/\bOrozco\b/g,"Oh-rohs-koh"],[/\bSiqueiros\b/g,"See-kay-rohs"],[/\bPatlán\b/g,"Paht-lahn"],[/\bRaya\b/g,"Rah-yah"],[/\bAztlán\b/g,"Ahst-lahn"],[/\bTepeyac\b/g,"Teh-peh-yahk"],[/\bNahuatl\b/g,"Nah-wah-tul"],[/\bcempasúchil\b/g,"sem-pah-soo-cheel"],[/\bmuerto\b/g,"mwair-toh"],[/\borejas\b/g,"oh-reh-hahs"],[/\bcuernos\b/g,"kwair-nohs"],[/\bmarranitos\b/g,"mah-rah-nee-tohs"],[/\bpiloncillo\b/g,"pee-lon-see-yo"],[/\breyes\b/g,"ray-ess"],[/\bCarbajal\b/g,"Kar-bah-hahl"],[/\bInocencio\b/g,"Ee-no-sen-syo"],[/\bUruapan\b/g,"Oo-roo-ah-pahn"],[/\bMichoacán\b/g,"Mee-cho-ah-kahn"],[/\bpaletería\b/g,"pah-leh-teh-ree-ah"],[/\bpaletas\b/g,"pah-leh-tahs"],[/\bMuskegon\b/g,"Muss-kee-gun"],[/\bMenominee\b/g,"Meh-nom-ih-nee"],[/\bSchenectady\b/g,"Skuh-nek-tuh-dee"],[/\bZhongshan\b/g,"Jong-shahn"],[/\bMacau\b/g,"Muh-cow"],[/\bQing\b/g,"Ching"],[/\bWuchang\b/g,"Woo-chahng"],[/\bShikai\b/g,"Shir-kye"],[/\bYuan\b/g,"Yoo-ahn"],[/\bNian\b/g,"Nyen"],[/\bguo\b/g,"gwoh"],[/\bfu\b/g,"foo"],[/\bpaifang\b/g,"pie-fahng"],[/\bTaishan\b/g,"Tie-shahn"],[/\bToisan\b/g,"Toy-sahn"],[/\bGuangzhou\b/g,"Gwahng-joe"],[/\bKaiping\b/g,"Kye-ping"],[/\bdiaolou\b/g,"dyow-loh"],[/\bSiu\b/g,"Sue"],[/\bsiu\b/g,"syoo"],[/\bbao\b/g,"bow"],[/\bBeihai\b/g,"Bay-hye"],[/\bQianlong\b/g,"Chyen-loong"],[/\bQu\b/g,"Choo"],[/\bYangtze\b/g,"Yang-see"],[/\bMiluo\b/g,"Mee-lwoh"],[/\bzongzi\b/g,"dzong-dzuh"],[/\bTian\b/g,"Tyen"],[/\bXia\b/g,"Shyah"],[/\bVeeck\b/g,"Veck"],[/\bSioux\b/g,"Soo"],[/\bBougainville\b/g,"Boo-gun-vil"],[/\bGaedel\b/g,"Gay-dell"],[/\bDraugas\b/g,"Drow-gus"],[/\bLituanica\b/g,"Lit-oo-ah-nik-uh"],[/\bKaunas\b/g,"Kow-nus"],[/\bSteponas\b/g,"Steh-poh-nus"],[/\bStasys\b/g,"Stah-sees"],[/\bGirėnas\b/g,"Gih-ray-nus"],[/\bChanute\b/g,"Shuh-noot"],[/\bSheil\b/g,"Sheel"],[/\bMahalia\b/g,"Muh-hail-yuh"],[/\bAlschuler\b/g,"Al-shoo-ler"],[/\bPisgah\b/g,"Piz-guh"],[/\bEckstine\b/g,"Eck-stine"],[/\bFatha\b/g,"Fah-thuh"],[/\bKraemer\b/g,"Kray-mer"],[/\bGlaser\b/g,"Glay-zer"],[/\bBeiderbecke\b/g,"By-der-beck"],[/\bGunsaulus\b/g,"Gun-saw-lus"],[/\bKehilath\b/g,"Keh-hee-laht"],[/\bAnshe\b/g,"Ahn-sheh"],[/\bMa'ariv\b/g,"Mah-ah-reev"],[/\bEdbrooke\b/g,"Ed-brook"],[/\bSzilard\b/g,"Sill-ard"],[/\bPinochet\b/g,"Pee-no-chet"],[/\bAllende\b/g,"Ah-yen-day"],[/\bWasmuth\b/g,"Vahss-moot"],[/\bLatke\b/g,"Lot-kuh"],[/\blatke\b/g,"lot-kuh"],[/\bHamantash\b/g,"Hah-mun-tahsh"],[/\bhamantash\b/g,"hah-mun-tahsh"],[/\bWallach\b/g,"Wall-ock"],[/\bPei\b/g,"Pay"],[/\bWeil\b/g,"Wile"],[/\bBoas\b/g,"Boe-az"],[/\bDe Stijl\b/g,"Duh Stile"],[/\bPeleliu\b/g,"Pel-eh-loo"],[/\bChianti\b/g,"Kee-ahn-tee"],[/\bPurim\b/g,"Poor-im"],[/\bCarwardine\b/g,"Car-wuh-deen"],[/\bBeman\b/g,"Bee-mun"],[/\bWagner\b/g,"Wag-ner"],[/\bSteere\b/g,"Steer"],[/\bDulany\b/g,"Dew-lay-nee"],[/\bClemenceau\b/g,"Clem-un-so"],[/\bEly\b/g,"Ee-lee"],[/\bGrosscup\b/g,"Gross-cup"],[/\bCappiani\b/g,"Cap-ee-ah-nee"],[/\bHiroshige\b/g,"Hee-roh-shee-gay"],[/\bBrodelle\b/g,"Bro-dell"],[/\bTallmadge\b/g,"Tal-midge"],[/\bChapin\b/g,"Chay-pin"],[/\bMarcelline\b/g,"Mar-suh-leen"],[/\bHarboe\b/g,"Har-bo"],[/\bTan-y-deri\b/g,"Tan-uh-derry"],[/\bEllen Key\b/g,"Ellen Kay"]
 ];
 function toSpeech(t){for(const [re,rep] of SPEAK_FIX)t=t.replace(re,rep);return t;}
 function words(t){return t.split(/\s+/).length;}
@@ -326,13 +335,14 @@ function fmtDist(m){const ft=m*3.28084;if(ft<1000)return Math.round(ft/10)*10+" 
 function startWatch(){
   if(S.watchId!=null||!navigator.geolocation)return;
   S.watchId=navigator.geolocation.watchPosition(onPos,err=>{
-    if(err.code===1){toast("Location isn't available here (permission denied or blocked by this view). You can still tap any stop to play it.");stopWatchIfIdle(true);if(S.walk){S.walk=null;releaseLock();render();}}
+    if(err.code===1){toast("Location isn't available here (permission denied or blocked by this view). You can still tap any stop to play it.");stopWatchIfIdle(true);if(S.walk||S.meander){S.walk=null;S.meander=false;releaseLock();render();}}
   },{enableHighAccuracy:true,maximumAge:4000,timeout:30000});
 }
-function stopWatchIfIdle(force){if(S.watchId!=null&&(force||!S.walk&&!S.wantNearby)){navigator.geolocation.clearWatch(S.watchId);S.watchId=null;}}
+function stopWatchIfIdle(force){if(S.watchId!=null&&(force||!S.walk&&!S.wantNearby&&!S.meander)){navigator.geolocation.clearWatch(S.watchId);S.watchId=null;}}
 function onPos(p){
   S.pos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy,at:Date.now()};
-  updateDistances();checkTriggers();updateMe();
+  trackHeading(S.pos);updateDistances();checkTriggers();updateMe();
+  if(S.meander){wanderNext();if(S.view==="home")updateWanderBox();}
 }
 
 /* ---------- walking mode ---------- */
@@ -354,6 +364,12 @@ function onGeofenceEnter(ev){
   const m=/^(.*):(-?\d+)$/.exec(ev&&ev.id||"");if(!m)return;
   if(!S.tours.length){S.pendingEnter=ev;return;}  // cold launch from a notification tap: tours.json not loaded yet
   const tourId=m[1],i=+m[2],t=S.byId[tourId];if(!t||!t.stops[i])return;
+  if(S.meander&&!ev.tapped){
+    // Wandering in the iOS app: a geofence may be the only sign of arrival while the phone is locked.
+    if(wHeard(key(tourId,i))||S.playing||S.cue||!S.wIdle)return;
+    if(S.pos&&S.pos.at&&Date.now()-S.pos.at<15000&&S.pos.acc<=50)return;
+    playWander({tourId,idx:i,s:t.stops[i],d:0,d0:0});return;
+  }
   if(ev.tapped){if(!(S.track&&S.track.tourId===tourId&&S.track.idx===i)){S.triggered[key(tourId,i)]=1;S.queue=null;playTrack(tourId,i,true);}return;}
   if(S.walk!==tourId||S.triggered[key(tourId,i)])return;
   // Regions are >=100 m and can fire early; if a fresh, precise GPS fix says we're not there yet, let checkTriggers() decide.
@@ -363,6 +379,7 @@ function onGeofenceEnter(ev){
 if(Geofence)Geofence.addListener("enter",onGeofenceEnter);
 
 function startWalk(tourId){
+  if(S.meander)stopWander();
   S.walk=tourId;S.triggered={};S.queue=null;unlockAudio();startWatch();lockScreen();
   if(NATIVE)nativeStartWalk(S.byId[tourId]);
   if(S.audioMan&&S.settings.recorded!==false){unlockMedia();chime();toast("Walking mode on. Each stop starts when you arrive.");}
@@ -389,7 +406,114 @@ function arrive(t,i){
 }
 async function lockScreen(){try{if("wakeLock" in navigator){S.wake=await navigator.wakeLock.request("screen");}}catch(e){}}
 function releaseLock(){try{S.wake&&S.wake.release();}catch(e){}S.wake=null;}
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&S.walk)lockScreen();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&(S.walk||S.meander))lockScreen();});
+
+/* ---------- wander mode ---------- */
+// No tour and no route: whenever nothing is playing, play the nearest stop you haven't heard, from any tour,
+// after a short cue that says where it is ("About three hundred feet to the northeast. Chicago Board of Trade.").
+// Stops ahead of you (by your direction of travel) count as a bit closer. When there's no new stop in range,
+// it plays Go deeper chapters you haven't heard at stops in range. Recorded cue clips come from build.py
+// (cue:<ft>:<dir>, name:<tour>:<i>, more:<tour>:<i>); CUE_FT must match its CUE_FEET.
+const CUE_FT={200:"two hundred",250:"two hundred fifty",300:"three hundred",400:"four hundred",500:"five hundred",600:"six hundred",700:"seven hundred",800:"eight hundred",900:"nine hundred",1000:"a thousand",1200:"twelve hundred",1500:"fifteen hundred",2000:"two thousand"};
+const CUE_DIR={N:"north",NE:"northeast",E:"east",SE:"southeast",S:"south",SW:"southwest",W:"west",NW:"northwest"};
+function bearingDeg(a,b){const r=Math.PI/180;const y=Math.sin((b.lng-a.lng)*r)*Math.cos(b.lat*r);const x=Math.cos(a.lat*r)*Math.sin(b.lat*r)-Math.sin(a.lat*r)*Math.cos(b.lat*r)*Math.cos((b.lng-a.lng)*r);return(Math.atan2(y,x)/r+360)%360;}
+const angDiff=(a,b)=>{const d=Math.abs(a-b)%360;return d>180?360-d:d;};
+function cueFt(m){const ft=m*3.28084;return +Object.keys(CUE_FT).reduce((b,f)=>Math.abs(f-ft)<Math.abs(b-ft)?f:b);}
+function hereRadius(){return S.settings.radius+Math.min(((S.pos&&S.pos.acc)||0)/2,25);}
+function allStops(){if(!S.allStops){S.allStops=[];S.tours.forEach(t=>t.stops.forEach((s,i)=>S.allStops.push({tourId:t.id,idx:i,s})));}return S.allStops;}
+// Your direction of travel, from fixes at least 25 m apart. Forgotten after two minutes standing still.
+function trackHeading(p){
+  if(!S.hPos||Date.now()-S.hPos.at>120000){S.hPos=p;S.heading=null;return;}
+  if(dist(S.hPos,p)>=25){S.heading=bearingDeg(S.hPos,p);S.hPos=p;}
+}
+// Already heard, for wander mode: ever (default), or only during this wander when "Include stops I've heard" is on.
+function wHeard(k){return S.wSkip[k]||(S.settings.wanderReplay?S.wHeard[k]:S.played[k]);}
+// Candidates, best first: new stops in range, then (if nothing new) unheard chapters at stops in range.
+function wanderCandidates(){
+  if(!S.pos)return[];const R=S.settings.wanderRange,here=hereRadius(),out=[];
+  for(const o of allStops()){const d=dist(S.pos,o.s);if(d>R)continue;const k=key(o.tourId,o.idx);
+    let sc=d;if(d>here&&S.heading!=null){const df=angDiff(bearingDeg(S.pos,o.s),S.heading);sc*=df<60?0.75:df>120?1.3:1;}
+    if(!wHeard(k))out.push({tourId:o.tourId,idx:o.idx,s:o.s,d,sc,d0:0});
+    else if(deeperOn()){const chs=chaptersOf(o.tourId,o.idx);const n=chs.findIndex((c,j)=>!wHeard(key(o.tourId,o.idx,j+1)));
+      if(n>=0)out.push({tourId:o.tourId,idx:o.idx,s:o.s,d,sc:sc+1e6,d0:n+1});}}
+  return out.sort((a,b)=>a.sc-b.sc);
+}
+function nearestNew(){if(!S.pos)return null;let b=null;for(const o of allStops()){if(wHeard(key(o.tourId,o.idx)))continue;const d=dist(S.pos,o.s);if(!b||d<b.d)b={...o,d};}return b;}
+function startWander(){
+  if(S.walk)stopWalk();
+  S.meander=true;S.wSkip={};S.wWait=0;S.wCur=S.wCurK=null;S.wHeard={};S.wIdle=!S.playing;S.queue=null;S.list=null;S.wNoneToast=0;
+  unlockAudio();unlockMedia();startWatch();lockScreen();
+  if(NATIVE)nativeWanderFences(true);
+  toast("Wandering. Whenever nothing is playing, you'll hear the nearest stop you haven't heard yet, from any tour.");
+  render();setTimeout(wanderNext,600);
+}
+function stopWander(){S.meander=false;if(S.cue){S.cue=null;stopSpeech();}S.wCur=S.wCurK=null;releaseLock();stopWatchIfIdle();if(NATIVE)nativeStopWalk();render();}
+// Starts the next stop or chapter if the last one has finished (not if you paused it).
+function wanderNext(){
+  if(!S.meander||!S.wIdle||S.playing||S.cue||!S.pos||S.pos.acc>150)return;
+  if(S.wWait&&Date.now()<S.wWait)return;
+  const c=wanderCandidates()[0];
+  if(!c){if(Date.now()-(S.wNoneToast||0)>300000){S.wNoneToast=Date.now();const n=nearestNew();
+      toast(`Nothing new within ${fmtDist(S.settings.wanderRange)}.`+(n?` The nearest new stop is ${esc(n.s.title)}, ${fmtDist(n.d)} ${bearing(S.pos,n.s)}. The next one plays when you're in range.`:" You've heard every stop!"));}
+    updateWanderBox();return;}
+  playWander(c);
+}
+function playWander(c){
+  S.wIdle=false;S.wNoneToast=0;hideToast();
+  S.wCur=key(c.tourId,c.idx);S.wCurK=key(c.tourId,c.idx,c.d0);delete S.resume[key(c.tourId,c.idx,c.d0)];  // in wander, a stop always starts from the top
+  const here=c.d<=hereRadius(),dir=bearing(S.pos,c.s),ft=cueFt(c.d);const parts=[];
+  // No distance cue under 150 ft: the shortest clip says "two hundred feet".
+  if(!here&&c.d*3.28084>=150)parts.push({k:`cue:${ft}:${dir.toLowerCase()}`,text:`About ${CUE_FT[ft]} feet to the ${CUE_DIR[dir]}.`});
+  parts.push(c.d0?{k:`more:${c.tourId}:${c.idx}`,text:`More about ${c.s.title}.`}:{k:`name:${c.tourId}:${c.idx}`,text:c.s.title+"."});
+  if(here)chime();
+  const t=S.byId[c.tourId];
+  $("pTitle").textContent=(c.idx+1)+". "+c.s.title;$("pSub").textContent=t.title+(here?" · here":" · "+fmtDist(c.d)+" "+dir);
+  if(NATIVE)nativeWanderFences();
+  setTimeout(()=>playCue(parts,()=>playTrack(c.tourId,c.idx,true,c.d0)),here?700:0);
+}
+// Plays the cue clips one after another on the narration player (so it keeps going with the screen locked), or speaks them.
+function playCue(parts,then){
+  stopSpeech();const tok=S.token;const cue={tok};S.cue=cue;
+  const done=()=>{if(S.cue!==cue)return;S.cue=null;then();};
+  const recs=parts.map(p=>recFor(p.k));
+  if(recs.every(Boolean)){S.mode="cue";let i=0;
+    cue.next=()=>{if(S.cue!==cue)return;if(i>=recs.length){done();return;}AEL.src=recs[i++].file;AEL.playbackRate=S.settings.rate;AEL.play().catch(done);};
+    cue.next();return;}
+  if(!synth){done();return;}
+  const u=new SpeechSynthesisUtterance(toSpeech(parts.map(p=>p.text).join(" ")));u.rate=S.settings.rate;const v=currentVoice();if(v){u.voice=v;u.lang=v.lang;}else u.lang="en-US";
+  u.onend=done;u.onerror=done;synth.speak(u);setTimeout(done,12000);
+}
+// After a track ends: a stop's chapters follow it when set to "Play them after each stop" (unless you've reached a new stop);
+// otherwise pick again. "Offer them" leaves a few seconds to tap Go deeper first.
+function wanderAfter(tr){
+  const chs=tr.idx>=0?chaptersOf(tr.tourId,tr.idx):[];
+  const nd=(tr.d||0)+1;
+  const atNew=S.pos&&allStops().some(o=>!wHeard(key(o.tourId,o.idx))&&dist(S.pos,o.s)<=hereRadius());
+  if(chs[nd-1]&&!wHeard(key(tr.tourId,tr.idx,nd))&&!atNew&&(S.settings.deeper==="auto"||tr.d&&deeperOn())){setTimeout(()=>playTrack(tr.tourId,tr.idx,true,nd),1000);return;}
+  S.wIdle=true;S.wCur=S.wCurK=null;updatePlayer();let wait=1500;
+  if(!tr.d&&chs.length&&S.settings.deeper==="offer"){wait=7000;toast(`Go deeper here: ${chs.length} chapter${chs.length>1?"s":""}, ${chaptersMin(tr.tourId,tr.idx)} min. Otherwise the next stop plays in a moment.`,"Go deeper",()=>{S.wIdle=false;playTrack(tr.tourId,tr.idx,true,1);});}
+  S.wWait=Date.now()+wait;setTimeout(wanderNext,wait+50);updateWanderBox();
+}
+// Next button while wandering: skip this one for the rest of the walk and pick again.
+function wanderSkip(){const T=S.track,k=S.wCurK||(T&&key(T.tourId,T.idx,T.d));if(k)S.wSkip[k]=1;S.wCurK=null;S.cue=null;stopSpeech();S.playing=false;S.wIdle=true;S.wCur=null;S.wWait=0;updatePlayer();wanderNext();updateWanderBox();}
+// In the iOS app: geofences on the 20 nearest new stops, refreshed as you go, so arrivals still register with the phone locked.
+function nativeWanderFences(force){
+  if(!Geofence||!S.pos)return;if(!force&&S.wFenceAt&&dist(S.wFenceAt,S.pos)<300)return;S.wFenceAt={...S.pos};
+  const list=allStops().filter(o=>!wHeard(key(o.tourId,o.idx))).map(o=>({o,d:dist(S.pos,o.s)})).sort((a,b)=>a.d-b.d).slice(0,20);
+  (force?Geofence.requestPermission():Promise.resolve()).catch(()=>{}).then(()=>Geofence.setStops({stops:list.map(({o})=>({id:key(o.tourId,o.idx),lat:o.s.lat,lng:o.s.lng,radius:Math.max(100,S.settings.radius),title:o.s.title}))})).catch(()=>{});
+}
+function wanderBoxHTML(){
+  if(!S.meander)return`<button class="btn" id="wanderBtn">🧭 Wander (GPS)</button><div class="hint2">No route: walk anywhere, and whenever nothing is playing you'll hear the nearest stop you haven't heard yet, from any tour, with where it is.</div>`;
+  let h=`<button class="btn walking" id="wanderBtn">■ Stop wandering</button><div class="walkinfo">`;
+  if(!S.pos)h+="Finding you…";
+  else{const cs=wanderCandidates().filter(c=>!c.d0&&(S.wIdle||key(c.tourId,c.idx)!==S.wCur)).slice(0,4);
+    h+=`Wandering within ${fmtDist(S.settings.wanderRange)}${NATIVE?"":"; keep this page open with the screen on"}. `;
+    if(cs.length)h+="Coming up nearby: "+cs.map(c=>`<b>${esc(c.s.title)}</b> ${fmtDist(c.d)} ${bearing(S.pos,c.s)}`).join(" · ");
+    else{const n=nearestNew();h+=n?`Nothing new in range. Nearest new stop: <b>${esc(n.s.title)}</b>, ${fmtDist(n.d)} ${bearing(S.pos,n.s)}.`:"You've heard every stop!";}}
+  return h+"</div>";
+}
+function updateWanderBox(){const b=$("wanderBox");if(!b)return;b.innerHTML=wanderBoxHTML();$("wanderBtn").onclick=()=>{if(S.meander)stopWander();else startWander();};}
+
 
 /* ---------- audio helpers ---------- */
 function unlockAudio(){try{if(!S.audio)S.audio=new (window.AudioContext||window.webkitAudioContext)();if(S.audio.state==="suspended")S.audio.resume();}catch(e){}}
@@ -433,7 +557,7 @@ const AEL=new Audio();AEL.preload="auto";
 function recFor(k){return(S.settings.recorded!==false&&S.audioMan&&S.audioMan.tracks[k])||null;}
 // d: deeper chapter number (0 or omitted for the stop itself). list: a playlist (topic view) to keep following.
 function playTrack(tourId,idx,autoplay,d,list){
-  stopSpeech();
+  stopSpeech();S.cue=null;
   d=d||0;if(d&&!chaptersOf(tourId,idx)[d-1])d=0;S.list=list||null;
   const info=trackInfo(tourId,idx,d);S.track={tourId,idx,d};const k=key(tourId,idx,d);
   const rec=recFor(k);S.mode=rec?"audio":"tts";S.chunks=[];
@@ -456,13 +580,15 @@ function play(){
 }
 function pause(){S.playing=false;stopSpeech();updatePlayer();}
 function stopSpeech(){S.token++;try{synth&&synth.cancel();}catch(e){}try{if(!AEL.paused)AEL.pause();}catch(e){}}
-AEL.addEventListener("timeupdate",()=>{if(S.mode!=="audio"||!S.chunks.length)return;const ct=AEL.currentTime+0.05;let i=S.ci;
+// The silent clip that unlockMedia() plays is not the track: ignore its events.
+const unlocking=()=>AEL.src===SILENT_WAV;
+AEL.addEventListener("timeupdate",()=>{if(S.mode!=="audio"||!S.chunks.length||unlocking())return;const ct=AEL.currentTime+0.05;let i=S.ci;
   while(i+1<S.chunks.length&&S.chunks[i+1].t<=ct)i++;while(i>0&&S.chunks[i].t>ct)i--;
   if(i!==S.ci){S.ci=i;S.resume[key(S.track.tourId,S.track.idx,S.track.d)]=i;save();highlight();}updateProgress();});
-AEL.addEventListener("ended",()=>{if(S.mode==="audio"&&S.track)trackEnded();});
-AEL.addEventListener("pause",()=>{if(S.mode==="audio"&&S.playing&&!AEL.ended){S.playing=false;updatePlayer();}});
-AEL.addEventListener("play",()=>{if(S.mode==="audio"&&!S.playing){S.playing=true;updatePlayer();}});
-AEL.addEventListener("error",()=>{if(S.mode!=="audio"||!S.track)return;const tr=S.track;toast("Couldn't load the recording for this stop, so the phone voice will read it.");
+AEL.addEventListener("ended",()=>{if(unlocking())return;if(S.mode==="cue"){if(S.cue&&S.cue.next)S.cue.next();return;}if(S.mode==="audio"&&S.track)trackEnded();});
+AEL.addEventListener("pause",()=>{if(unlocking())return;if(S.mode==="audio"&&S.playing&&!AEL.ended){S.playing=false;updatePlayer();}});
+AEL.addEventListener("play",()=>{if(unlocking())return;if(S.mode==="audio"&&!S.playing){S.playing=true;updatePlayer();}});
+AEL.addEventListener("error",()=>{if(S.mode==="cue"){if(S.cue&&S.cue.next)S.cue.next();return;}if(S.mode!=="audio"||!S.track)return;const tr=S.track;toast("Couldn't load the recording for this stop, so the phone voice will read it.");
   S.audioMissing=S.audioMissing||{};S.audioMissing[key(tr.tourId,tr.idx,tr.d)]=1;const was=S.playing;S.mode="tts";const ci=S.ci;
   const info=trackInfo(tr.tourId,tr.idx,tr.d);S.chunks=[];info.text.split(/\n\s*\n/).forEach((p,pi)=>splitSentences(p.replace(/\s+/g," ").trim()).forEach(s=>S.chunks.push({text:s,p:pi})));
   S.ci=Math.min(ci,S.chunks.length-1);renderTranscript();if(was&&synth){S.playing=true;speakChunk();}});
@@ -471,7 +597,7 @@ function unlockMedia(){if(!S.audioMan||S.playing)return;try{AEL.src=SILENT_WAV;c
 function setMediaSession(info){if(!("mediaSession" in navigator))return;try{
   navigator.mediaSession.metadata=new MediaMetadata({title:info.title,artist:info.c?info.ctx:info.t.title,album:info.c?info.t.title:"Walk Chicago",artwork:[{src:"icon-512.png",sizes:"512x512",type:"image/png"}]});
   const ms=navigator.mediaSession;ms.setActionHandler("play",()=>play());ms.setActionHandler("pause",()=>pause());
-  ms.setActionHandler("nexttrack",()=>{const n=S.track&&nextOf(S.track);if(n)playRef(n);});
+  ms.setActionHandler("nexttrack",()=>{if(S.meander){wanderSkip();return;}const n=S.track&&nextOf(S.track);if(n)playRef(n);});
   ms.setActionHandler("previoustrack",()=>{const p=S.track&&prevOf(S.track);if(p)playRef(p);});
   ms.setActionHandler("seekbackward",()=>{if(S.mode==="audio")AEL.currentTime=Math.max(0,AEL.currentTime-15);else seek(S.ci-2);});
   ms.setActionHandler("seekforward",()=>{if(S.mode==="audio")AEL.currentTime=Math.min(AEL.duration||1e9,AEL.currentTime+15);else seek(S.ci+2);});
@@ -486,8 +612,9 @@ function speakChunk(){
 }
 function advance(){S.ci++;S.resume[key(S.track.tourId,S.track.idx,S.track.d)]=S.ci;save();speakChunk();updateProgress();}
 function trackEnded(){
-  const tr=S.track;const k=key(tr.tourId,tr.idx,tr.d);S.played[k]=1;delete S.resume[k];save();
+  const tr=S.track;const k=key(tr.tourId,tr.idx,tr.d);S.played[k]=1;if(S.meander)S.wHeard[k]=1;delete S.resume[k];save();
   S.playing=false;S.token++;updatePlayer();refreshPlayedMarks();
+  if(S.meander){wanderAfter(tr);return;}
   // Arriving at a stop (walking mode) wins over anything else, including the rest of a stop's chapters.
   if(S.queue){const q=S.queue;S.queue=null;hideToast();chime();setTimeout(()=>playTrack(q.tourId,q.idx,true),900);return;}
   const nx=nextOf(tr);
@@ -536,13 +663,13 @@ function updatePlayer(){
   $("player").classList.remove("hidden");
   const info=trackInfo(S.track.tourId,S.track.idx,S.track.d);
   $("pTitle").textContent=info.title;$("npTitle").textContent=info.title;
-  const sub=info.ctx+(S.walk===info.t.id?" · walking":"");$("pSub").textContent=sub;$("npSub").textContent=sub;
+  const sub=info.ctx+(S.walk===info.t.id?" · walking":S.meander?" · wandering":"");$("pSub").textContent=sub;$("npSub").textContent=sub;
   $("pPlay").innerHTML=S.playing?ICON_PAUSE:ICON_PLAY;$("npPlay").innerHTML=S.playing?ICON_PAUSE:ICON_PLAY;
   $("npRate").textContent=S.settings.rate.toFixed(2).replace(/0$/,"")+"×";
   updateProgress();
 }
 function updateProgress(){const aud=S.mode==="audio"&&AEL.duration>0;const p=aud?AEL.currentTime/AEL.duration*100:(S.chunks.length?(S.ci/S.chunks.length*100):0);$("progBar").style.width=p+"%";$("npProg").style.width=p+"%";
-  if(S.track){const m=aud?Math.max(1,Math.round((AEL.duration-AEL.currentTime)/60/S.settings.rate)):mins(S.chunks.slice(S.ci).reduce((a,c)=>a+words(c.text),0));const info=trackInfo(S.track.tourId,S.track.idx,S.track.d);$("pSub").textContent=info.ctx+" · "+m+" min left"+(S.walk===info.t.id?" · walking":"");}}
+  if(S.track){const m=aud?Math.max(1,Math.round((AEL.duration-AEL.currentTime)/60/S.settings.rate)):mins(S.chunks.slice(S.ci).reduce((a,c)=>a+words(c.text),0));const info=trackInfo(S.track.tourId,S.track.idx,S.track.d);$("pSub").textContent=info.ctx+(S.meander&&S.wIdle?" · finished · wandering":" · "+m+" min left"+(S.walk===info.t.id?" · walking":S.meander?" · wandering":""));}}
 function renderTranscript(){
   const tr=$("transcript");let html="",lastP=-1;const T=S.track;
   if(T&&T.d){const c=chaptersOf(T.tourId,T.idx)[T.d-1];if(c)html+=`<div class="nplens">${esc(lensLabel(c.lens))} · Go deeper ${T.d} of ${chaptersOf(T.tourId,T.idx).length}</div>`;}
@@ -567,7 +694,7 @@ function chapterClick(e){const b=e.target.closest("[data-ch]");if(!b)return fals
 function togglePlay(){if(S.playing)pause();else play();}
 $("pPlay").onclick=togglePlay;$("npPlay").onclick=togglePlay;
 $("pBack").onclick=()=>seek(S.ci-1);$("npBack").onclick=()=>seek(S.ci-1);$("npFwd").onclick=()=>seek(S.ci+1);
-$("pNext").onclick=$("npNext").onclick=()=>{if(!S.track)return;const n=nextOf(S.track);if(n)playRef(n);};
+$("pNext").onclick=$("npNext").onclick=()=>{if(S.meander){wanderSkip();return;}if(!S.track)return;const n=nextOf(S.track);if(n)playRef(n);};
 $("npPrev").onclick=()=>{if(!S.track)return;if(S.ci>2){seek(0);return;}const p=prevOf(S.track);if(p)playRef(p);};
 $("openNp").onclick=()=>{$("np").classList.remove("hidden");document.body.style.overflow="hidden";setTimeout(highlight,50);};
 $("closeNp").onclick=()=>{$("np").classList.add("hidden");document.body.style.overflow="";};
@@ -603,7 +730,8 @@ function renderHome(){
   const areas=[...new Set(S.tours.map(t=>t.area))];
   let sorted=S.tours.slice();
   let html=`<div class="intro">Pick a neighborhood, then either tap stops to listen, or start a walk and let GPS play each stop as you reach it. Every tour has an overview you can listen to on the way there${deeperOn()&&deepShare()?`, and ${deepShare()>=.9?"every stop has":deepShare()>=.5?"most stops have":"some stops have"} extra chapters if you want to go deeper`:""}.</div>
-  <div class="locrow"><button class="pill${S.wantNearby?" on":""}" id="nearBtn">📍 ${S.wantNearby?(S.pos?"Sorted by distance":"Finding you…"):"Show what's near me"}</button></div>`;
+  <div class="locrow"><button class="pill${S.wantNearby?" on":""}" id="nearBtn">📍 ${S.wantNearby?(S.pos?"Sorted by distance":"Finding you…"):"Show what's near me"}</button></div>
+  <div id="wanderBox" class="wander">${wanderBoxHTML()}</div>`;
   for(const a of areas){
     let list=sorted.filter(t=>t.area===a);
     if(S.wantNearby&&S.pos)list.sort((x,y)=>nearestStop(x).d-nearestStop(y).d);
@@ -622,6 +750,7 @@ function renderHome(){
   $("view").innerHTML=html;
   $("view").querySelectorAll(".card").forEach(c=>c.onclick=()=>location.hash="#t-"+c.dataset.t);
   $("view").querySelectorAll("[data-lens]").forEach(c=>c.onclick=()=>location.hash="#topic-"+c.dataset.lens);
+  updateWanderBox();
   $("nearBtn").onclick=()=>{S.wantNearby=!S.wantNearby;if(S.wantNearby)startWatch();else stopWatchIfIdle();renderHome();};
 }
 function renderTour(t){
@@ -733,8 +862,9 @@ window.addEventListener("hashchange",route);
 function syncSettingsUI(){
   $("rateIn").value=S.settings.rate;$("rateVal").textContent=(+S.settings.rate).toFixed(2)+"×";
   $("radIn").value=S.settings.radius;$("radVal").textContent=S.settings.radius+" m ("+Math.round(S.settings.radius*3.28)+" ft)";
+  $("wrIn").value=S.settings.wanderRange;$("wrVal").textContent=S.settings.wanderRange+" m ("+fmtDist(S.settings.wanderRange)+")";
   $("sizeIn").value=S.settings.size;$("sizeVal").textContent=S.settings.size+"px";
-  $("autoNextIn").checked=!!S.settings.autoNext;$("deepSel").value=S.settings.deeper||"offer";
+  $("autoNextIn").checked=!!S.settings.autoNext;$("wReplayIn").checked=!!S.settings.wanderReplay;$("deepSel").value=S.settings.deeper||"offer";
   $("recRow").classList.toggle("hidden",!S.audioMan);$("recIn").checked=S.settings.recorded!==false;
   if(S.audioMan){const n=Object.keys(S.audioMan.tracks).length;$("recInfo").textContent=`${n} recorded tracks (${String(S.audioMan.voice||"").replace(/^\w+:/,"")}). Off = use the phone voice below. Recorded audio keeps playing with the screen locked.`;}document.documentElement.style.setProperty("--text-size",S.settings.size+"px");
 }
@@ -745,7 +875,9 @@ $("voiceSel").onchange=e=>{S.settings.voiceURI=e.target.value;save();if(S.playin
 $("rateIn").oninput=e=>{S.settings.rate=+e.target.value;save();syncSettingsUI();};
 $("rateIn").onchange=()=>{AEL.playbackRate=S.settings.rate;if(S.playing&&S.mode!=="audio"){stopSpeech();speakChunk();}};
 $("radIn").oninput=e=>{S.settings.radius=+e.target.value;save();syncSettingsUI();};
+$("wrIn").oninput=e=>{S.settings.wanderRange=+e.target.value;save();syncSettingsUI();};
 $("sizeIn").oninput=e=>{S.settings.size=+e.target.value;save();syncSettingsUI();};
+$("wReplayIn").onchange=e=>{S.settings.wanderReplay=e.target.checked;save();if(S.view==="home")updateWanderBox();};
 $("autoNextIn").onchange=e=>{S.settings.autoNext=e.target.checked;save();};
 $("deepSel").onchange=e=>{S.settings.deeper=e.target.value;save();};
 $("recIn").onchange=e=>{S.settings.recorded=e.target.checked;save();if(S.track){const t=S.track;const was=S.playing;playTrack(t.tourId,t.idx,was,t.d,S.list);}};
@@ -756,7 +888,7 @@ $("resetBtn").onclick=()=>{if(!resetArmed){resetArmed=true;$("resetBtn").textCon
 
 /* ---------- feedback notes ---------- */
 // Notes go to /api/feedback (a Cloudflare Pages Function). Anything that can't be sent is kept on the phone and retried.
-const APP_VERSION="0.1.0";
+const APP_VERSION="0.3.1";
 function noteQueue(){try{return JSON.parse(localStorage.getItem("walkchi-notes")||"[]");}catch(e){return [];}}
 function setNoteQueue(q){try{localStorage.setItem("walkchi-notes",JSON.stringify(q));}catch(e){}}
 function noteContext(){
