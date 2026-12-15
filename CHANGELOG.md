@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1 — 2026-12-15
+- Wander mode fixes from a simulated-GPS test: restarting Wander no longer marks the last stop as just finished, the nearby list hides the stop that's playing and redraws after Next, Next skips the stop being announced, stops start from the top, no distance cue under 150 ft, and the player says "finished" when a stop ends.
+
 ## 0.3.0 — 2026-12-15
 - Wander (GPS) mode, from Walk NYC: whenever nothing is playing, it plays the nearest stop you haven't heard from any tour, after a cue like "About three hundred feet to the east. The Rookery." With nothing new in range it plays unheard Go deeper chapters nearby. New settings: Wander range, and Wander: include stops I've already heard.
 - 392 recorded cue clips for Wander mode (uploaded to R2 on 2026-12-15).
