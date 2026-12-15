@@ -6,7 +6,7 @@ This folder turns the narration tracks (22 overviews, 144 stops, and each stop's
 
 | File | What it is |
 |---|---|
-| `tracks.json` | All narration text, one entry per track (made by `build.py`; chapter tracks are named like `loop-01-d2`) |
+| `tracks.json` | All narration text, one entry per track (made by `build.py`; chapter tracks are named like `loop-01-d2`). At the end come the short wander mode cues: `cue-300-ne` ("About three hundred feet to the northeast."), `loop-01-name` (the stop's title) and `loop-01-more` ("More about" the stop) |
 | `sample.txt` | A short bakeoff passage: the Board of Trade and Ceres |
 | `render_kokoro.py` | Open-weights neural voice (Kokoro-82M). Linux/GPU; also runs on CPU, more slowly |
 | `render_mac.py` | macOS built-in voices, including downloaded Premium ones. Nothing to install |

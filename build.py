@@ -90,6 +90,29 @@ for t in tours:
         for n, c in enumerate(s.get("deeper", []), 1):
             tracks.append({"key": f"{t['id']}:{i}:{n}", "file": f"{t['id']}-{i + 1:02d}-d{n}",
                            "title": f"{i + 1}. {s['title']} / deeper {n}: {c['title']}", "text": c["text"]})
+
+# Wander mode cues: short clips the app strings together before a stop, like
+# "About three hundred feet to the northeast." + "Chicago Board of Trade."
+# CUE_FEET and CUE_DIRS must match CUE_FT and CUE_DIR in index.html.
+CUE_FEET = {200: "two hundred", 250: "two hundred fifty", 300: "three hundred", 400: "four hundred",
+            500: "five hundred", 600: "six hundred", 700: "seven hundred", 800: "eight hundred",
+            900: "nine hundred", 1000: "a thousand", 1200: "twelve hundred", 1500: "fifteen hundred",
+            2000: "two thousand"}
+CUE_DIRS = {"n": "north", "ne": "northeast", "e": "east", "se": "southeast",
+            "s": "south", "sw": "southwest", "w": "west", "nw": "northwest"}
+for ft, ft_words in CUE_FEET.items():
+    for d, d_words in CUE_DIRS.items():
+        tracks.append({"key": f"cue:{ft}:{d}", "file": f"cue-{ft}-{d}", "title": f"Cue: {ft} ft {d}",
+                       "text": f"About {ft_words} feet to the {d_words}."})
+def said(title):  # a stop title as the voice should read it ("860–880 Lake Shore Drive")
+    return title.replace("–", " to ")
+for t in tours:
+    for i, s in enumerate(t["stops"]):
+        tracks.append({"key": f"name:{t['id']}:{i}", "file": f"{t['id']}-{i + 1:02d}-name",
+                       "title": f"Cue: {s['title']}", "text": said(s["title"]) + "."})
+        if s.get("deeper"):
+            tracks.append({"key": f"more:{t['id']}:{i}", "file": f"{t['id']}-{i + 1:02d}-more",
+                           "title": f"Cue: more about {s['title']}", "text": f"More about {said(s['title'])}."})
 (ROOT / "voices" / "tracks.json").write_text(json.dumps(tracks, ensure_ascii=False, indent=0))
 
 WPM = 165

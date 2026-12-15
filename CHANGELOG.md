@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — 2026-12-15
+- Wander (GPS) mode, from Walk NYC: whenever nothing is playing, it plays the nearest stop you haven't heard from any tour, after a cue like "About three hundred feet to the east. The Rookery." With nothing new in range it plays unheard Go deeper chapters nearby. New settings: Wander range, and Wander: include stops I've already heard.
+- 392 recorded cue clips for Wander mode (uploaded to R2 on 2026-12-15).
+- The GPS radius hint no longer mentions Midtown and FiDi.
+
 ## 0.2.0 — 2026-11-24
 - First ship, from the Go deeper branch (`deeper/chapters`, which includes the first version below).
 - Go deeper chapters under every stop: 457 chapters, about 15 hours, each on one of twelve topics.
